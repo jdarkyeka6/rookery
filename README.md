@@ -22,4 +22,4 @@ npm run dev
 
 ## Licence note
 
-The files in `public/engine/` are Stockfish (via the `stockfish` npm package), which is licensed under GPLv3.
+The files in `public/engine/` (copied there at build time) are Stockfish (via the `stockfish` npm package), which is licensed under GPLv3.
