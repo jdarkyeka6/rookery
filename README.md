@@ -9,6 +9,16 @@ Everything runs in the browser: the bots and the game review both use Stockfish 
 - Every bot except the top one, and game review, use the small single-threaded Stockfish build (about 2 MB).
 - Apex, the top bot, uses the full-size Stockfish network on every available core (about 95 MB, downloaded the first time someone plays it). Threads need a cross-origin isolated page, so `vercel.json` and `vite.config.ts` send the two required headers. Browsers without thread support fall back to the small build.
 
+## How the bot ratings were set
+
+Bots rated 2000 and up use Stockfish's built-in Elo limiter. The bots below that pick among all legal moves with a
+"wander" setting, and `scripts/calibrate.ts` measured what rating each setting plays at by running about 3,700 games
+between settings and against the limiter at 1320 to 2100. Each bot's setting was then chosen to match its label.
+
+These are engine-scale ratings. They make the ladder consistent, so a 200-point gap between two bots means what it
+should, but they are not the same as a rating on a human site. Below 1320 there is no fixed reference, so the lowest
+bots are placed by chaining results downward and are the least certain.
+
 ## Run it
 
 ```

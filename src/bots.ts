@@ -382,8 +382,26 @@ export type Strength = {
   random: number
 }
 
-/** Values found by scripts/calibrate.ts; bots without an entry fall back to the formulas above. */
-const TUNED: Record<string, Strength> = {}
+/**
+ * Values found by scripts/calibrate.ts, on the scale of Stockfish's own Elo
+ * limiter (the same scale the 2000+ bots use). About 3,700 games showed that
+ * dividing `noise` by e adds roughly 1,030 points. Each bot was then measured
+ * with its openings and style and nudged once more toward its label; that last
+ * nudge was not re-measured. Expect each to be within about 100 points.
+ * Bots without an entry fall back to the formulas above.
+ */
+const TUNED: Record<string, Strength> = {
+  pip: { noise: 293, random: 0 },
+  dot: { noise: 207, random: 0 },
+  marlo: { noise: 199, random: 0 },
+  juno: { noise: 189, random: 0 },
+  bram: { noise: 133, random: 0 },
+  ines: { noise: 132, random: 0 },
+  otto: { noise: 104, random: 0 },
+  vera: { noise: 85, random: 0 },
+  soren: { noise: 69, random: 0 },
+  kaya: { noise: 54, random: 0 },
+}
 
 export function strengthOf(bot: Bot): Strength {
   return TUNED[bot.id] ?? { noise: moveNoise(bot.elo), random: randomMoveChance(bot.elo) }
