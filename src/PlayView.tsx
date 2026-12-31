@@ -1,0 +1,223 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Chess } from 'chess.js'
+import { Board, type BoardArrow } from './Board'
+import { pickBotMove, type Bot, type TimeControl } from './bots'
+import { getEngine } from './engine'
+import { Avatar, MoveList, saveGame, type GameRecord } from './shared'
+
+type Props = {
+  bot: Bot
+  color: 'w' | 'b'
+  time: TimeControl | null
+  onExit: () => void
+  onReview: (game: GameRecord) => void
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+function formatClock(ms: number) {
+  const t = Math.max(0, ms)
+  const m = Math.floor(t / 60000)
+  const s = Math.floor((t % 60000) / 1000)
+  if (t < 20000) return `${m}:${String(s).padStart(2, '0')}.${Math.floor((t % 1000) / 100)}`
+  return `${m}:${String(s).padStart(2, '0')}`
+}
+
+function Clock({ ms, active }: { ms: number; active: boolean }) {
+  return <span className={`clock${active ? ' active' : ''}${ms < 20000 ? ' low' : ''}`}>{formatClock(ms)}</span>
+}
+
+export function PlayView({ bot, color, time, onExit, onReview }: Props) {
+  const chess = useRef(new Chess()).current
+  const gameId = useRef(`${Date.now()}`).current
+  const [version, setVersion] = useState(0)
+  const [thinking, setThinking] = useState(false)
+  const [resigned, setResigned] = useState(false)
+  const [hint, setHint] = useState<BoardArrow | null>(null)
+  const [record, setRecord] = useState<GameRecord | null>(null)
+  // Remaining time in milliseconds. The ref is the source of truth; state mirrors it for display.
+  const remaining = useRef({ w: (time?.base ?? 0) * 1000, b: (time?.base ?? 0) * 1000 })
+  const [clock, setClock] = useState(remaining.current)
+  const [flagged, setFlagged] = useState<'w' | 'b' | null>(null)
+
+  const fen = chess.fen()
+  const moves = useMemo(() => chess.history({ verbose: true }), [chess, version])
+  const over = resigned || flagged !== null || chess.isGameOver()
+  const botColor = color === 'w' ? 'b' : 'w'
+
+  const outcome = useMemo(() => {
+    if (flagged) {
+      return {
+        result: flagged === 'w' ? '0-1' : '1-0',
+        text: flagged === color ? `You ran out of time. ${bot.name} wins.` : `${bot.name} ran out of time. You win!`,
+      }
+    }
+    if (resigned) return { result: color === 'w' ? '0-1' : '1-0', text: `You resigned. ${bot.name} wins.` }
+    if (chess.isCheckmate()) {
+      const youWon = chess.turn() !== color
+      return {
+        result: chess.turn() === 'w' ? '0-1' : '1-0',
+        text: youWon ? `Checkmate. You beat ${bot.name}!` : `Checkmate. ${bot.name} wins.`,
+      }
+    }
+    if (chess.isStalemate()) return { result: '1/2-1/2', text: 'Draw by stalemate.' }
+    if (chess.isThreefoldRepetition()) return { result: '1/2-1/2', text: 'Draw by repetition.' }
+    if (chess.isInsufficientMaterial()) return { result: '1/2-1/2', text: 'Draw by insufficient material.' }
+    if (chess.isDraw()) return { result: '1/2-1/2', text: 'Draw by the fifty-move rule.' }
+    return null
+  }, [chess, version, resigned, flagged, color, bot.name])
+
+  // Bot's turn: ask the engine, then play the move after a short human-feeling pause.
+  useEffect(() => {
+    if (over || chess.turn() !== botColor) return
+    let stale = false
+    setThinking(true)
+    const started = Date.now()
+    pickBotMove(chess.fen(), bot.elo).then(async (uci) => {
+      await sleep(Math.max(0, 500 - (Date.now() - started)))
+      if (stale || !uci) return
+      chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })
+      addIncrement(botColor)
+      setThinking(false)
+      setVersion((v) => v + 1)
+    })
+    return () => {
+      stale = true
+      setThinking(false)
+    }
+  }, [version, over, bot.elo, botColor, chess])
+
+  // Run the clock of whoever is to move. It starts once White has made the first move.
+  const started = moves.length > 0
+  useEffect(() => {
+    if (!time || over || !started) return
+    let last = Date.now()
+    const timer = setInterval(() => {
+      const now = Date.now()
+      const side = chess.turn()
+      const left = remaining.current[side] - (now - last)
+      last = now
+      remaining.current = { ...remaining.current, [side]: Math.max(0, left) }
+      setClock(remaining.current)
+      if (left <= 0) setFlagged(side)
+    }, 100)
+    return () => clearInterval(timer)
+  }, [time, over, started, chess])
+
+  // Save the finished game so it can be reviewed now or later.
+  useEffect(() => {
+    if (!outcome || moves.length === 0) return
+    const white = color === 'w' ? 'You' : `${bot.name} (${bot.elo})`
+    const black = color === 'b' ? 'You' : `${bot.name} (${bot.elo})`
+    chess.setHeader('White', white)
+    chess.setHeader('Black', black)
+    chess.setHeader('Result', outcome.result)
+    const game: GameRecord = {
+      id: gameId,
+      date: new Date().toISOString(),
+      pgn: chess.pgn(),
+      white,
+      black,
+      result: outcome.result,
+      playerColor: color,
+    }
+    saveGame(game)
+    setRecord(game)
+  }, [outcome, moves.length, chess, color, bot, gameId])
+
+  const addIncrement = (side: 'w' | 'b') => {
+    if (!time?.inc) return
+    remaining.current = { ...remaining.current, [side]: remaining.current[side] + time.inc * 1000 }
+    setClock(remaining.current)
+  }
+
+  const playMove = (from: string, to: string, promotion?: string) => {
+    try {
+      chess.move({ from, to, promotion })
+    } catch {
+      return
+    }
+    addIncrement(color)
+    setHint(null)
+    setVersion((v) => v + 1)
+  }
+
+  const takeBack = () => {
+    if (thinking || over) return
+    chess.undo()
+    if (chess.turn() !== color) chess.undo()
+    setHint(null)
+    setVersion((v) => v + 1)
+  }
+
+  const showHint = async () => {
+    if (over || chess.turn() !== color) return
+    const { bestmove } = await getEngine().search(fen, { depth: 12 })
+    if (chess.fen() === fen && bestmove) {
+      setHint({ startSquare: bestmove.slice(0, 2), endSquare: bestmove.slice(2, 4), color: '#86c05a' })
+    }
+  }
+
+  const last = moves[moves.length - 1]
+  const yourTurn = !over && chess.turn() === color
+
+  return (
+    <div className="stage">
+      <div className="board-col">
+        <div className="player-strip">
+          <Avatar name={bot.name} hue={bot.hue} size={36} />
+          <div>
+            <strong>{bot.name}</strong> <span className="muted">{bot.elo}</span>
+          </div>
+          {thinking && <span className="thinking">thinking…</span>}
+          {time && <Clock ms={clock[botColor]} active={!over && started && chess.turn() === botColor} />}
+        </div>
+        <Board
+          fen={fen}
+          orientation={color}
+          movable={over ? undefined : color}
+          onMove={playMove}
+          lastMove={last}
+          arrows={hint ? [hint] : []}
+        />
+        <div className="player-strip">
+          <Avatar name="You" hue={40} size={36} />
+          <strong>You</strong>
+          {yourTurn && <span className="thinking">your move</span>}
+          {time && <Clock ms={clock[color]} active={!over && started && chess.turn() === color} />}
+        </div>
+      </div>
+
+      <aside className="panel">
+        <div className="panel-head">
+          <span>vs {bot.name}</span>
+          <span className="muted">{bot.tier} · {bot.elo}{time ? ` · ${time.label}` : ''}</span>
+        </div>
+
+        {outcome && (
+          <div className="result">
+            <div className="result-text">{outcome.text}</div>
+            <button className="btn primary" disabled={!record} onClick={() => record && onReview(record)}>
+              Review this game — free
+            </button>
+            <button className="btn" onClick={onExit}>New game</button>
+          </div>
+        )}
+
+        <MoveList moves={moves} ply={moves.length} />
+
+        {!outcome && (
+          <div className="controls">
+            <button className="btn" onClick={showHint} disabled={!yourTurn}>Hint</button>
+            <button className="btn" onClick={takeBack} disabled={thinking || moves.length < (color === 'w' ? 1 : 2)}>
+              Take back
+            </button>
+            <button className="btn danger" onClick={() => (moves.length ? setResigned(true) : onExit())}>
+              {moves.length ? 'Resign' : 'Leave'}
+            </button>
+          </div>
+        )}
+      </aside>
+    </div>
+  )
+}
