@@ -4,6 +4,11 @@ Play chess against 15 bots rated from 100 to 3000 Elo, then review any game for 
 
 Everything runs in the browser: the bots and the game review both use Stockfish compiled to WebAssembly, so there is no server to pay for.
 
+## Engines
+
+- Every bot except the top one, and game review, use the small single-threaded Stockfish build (about 2 MB).
+- Apex, the top bot, uses the full-size Stockfish network on every available core (about 95 MB, downloaded the first time someone plays it). Threads need a cross-origin isolated page, so `vercel.json` and `vite.config.ts` send the two required headers. Browsers without thread support fall back to the small build.
+
 ## Run it
 
 ```

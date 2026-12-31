@@ -23,20 +23,36 @@ export type SearchOptions = {
 
 export const MATE_SCORE = 100000
 
-const ENGINE_URL = '/engine/stockfish-19-lite-single.js'
+const LITE_URL = '/engine/stockfish-19-lite-single.js'
+const FULL_URL = '/engine/stockfish-19.js'
 
 export class Engine {
   private worker: Worker
   private onLine: ((line: string) => void) | null = null
   private chain: Promise<unknown>
+  /** Resolves once the engine has loaded and accepted its options; rejects if it fails to load. */
+  readonly ready: Promise<void>
 
-  constructor() {
-    this.worker = new Worker(ENGINE_URL)
+  constructor(url = LITE_URL, setup: string[] = []) {
+    this.worker = new Worker(url)
     this.worker.onmessage = (e: MessageEvent) => {
       if (typeof e.data !== 'string') return
       for (const line of e.data.split('\n')) this.onLine?.(line)
     }
-    this.chain = this.waitFor('uci', 'uciok').then(() => this.waitFor('isready', 'readyok'))
+    this.ready = new Promise<void>((resolve, reject) => {
+      this.worker.onerror = (e) => reject(new Error(e.message || 'engine failed to load'))
+      this.waitFor('uci', 'uciok')
+        .then(() => {
+          for (const cmd of setup) this.send(cmd)
+          return this.waitFor('isready', 'readyok')
+        })
+        .then(resolve)
+    })
+    this.chain = this.ready.catch(() => undefined)
+  }
+
+  terminate() {
+    this.worker.terminate()
   }
 
   private send(cmd: string) {
@@ -128,6 +144,42 @@ let shared: Engine | null = null
 export function getEngine() {
   if (!shared) shared = new Engine()
   return shared
+}
+
+/** True when the browser allows threads, which the full-strength engine needs. */
+export function maxEngineSupported() {
+  return typeof crossOriginIsolated !== 'undefined' && crossOriginIsolated
+}
+
+let maxEngine: Promise<{ engine: Engine; label: string }> | null = null
+
+/**
+ * The strongest engine this browser can run: full-size Stockfish on several
+ * threads with a large hash table. It is a download of about 95 MB, so it is
+ * only loaded when asked for. Falls back to the small shared engine if the
+ * browser cannot run threads or the big one fails to load.
+ */
+export function getMaxEngine() {
+  if (!maxEngine) {
+    const fallback = { engine: getEngine(), label: 'Stockfish 19 lite · 1 thread' }
+    if (!maxEngineSupported()) {
+      maxEngine = Promise.resolve(fallback)
+    } else {
+      const threads = Math.max(1, Math.min(12, (navigator.hardwareConcurrency || 2) - 1))
+      const engine = new Engine(FULL_URL, [
+        `setoption name Threads value ${threads}`,
+        'setoption name Hash value 256',
+      ])
+      maxEngine = engine.ready.then(
+        () => ({ engine, label: `Full Stockfish 19 · ${threads} threads` }),
+        () => {
+          engine.terminate()
+          return fallback
+        },
+      )
+    }
+  }
+  return maxEngine
 }
 
 /** Chance (0-100) that White wins from a centipawn score, using the Lichess curve. */

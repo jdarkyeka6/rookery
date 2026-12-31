@@ -1,5 +1,5 @@
 import { Chess } from 'chess.js'
-import { getEngine } from './engine'
+import { getEngine, getMaxEngine } from './engine'
 
 import type { FaceTraits } from './Face'
 
@@ -255,8 +255,8 @@ export const BOTS: Bot[] = [
   },
   {
     id: 'apex', name: 'Apex', elo: 3000, tier: 'Engine',
-    tagline: 'Stockfish with the limiter off',
-    bio: 'Apex is not a person. It is the full engine, searching millions of positions a second, with a small speaker bolted on.',
+    tagline: 'Full Stockfish · every core · no limiter',
+    bio: 'Apex is not a person. It is full-size Stockfish running on every processor core you have, with a small speaker bolted on.',
     style: 'Perfect, as far as anyone can tell. No human has a chance.',
     face: { bg: '#2c3440', skin: '#d5dbe2', shirt: '#7d8792', robot: true },
     lines: {
@@ -321,19 +321,22 @@ export function chooseMove(candidates: { move: string; score: number }[], elo: n
 /**
  * Picks the bot's move for the position.
  *
- * From 2000 up we lean on Stockfish's built-in Elo limiter, and the 3000 bot is
- * the engine at full strength. Below that, the engine scores every legal move
+ * From 2000 up we lean on Stockfish's built-in Elo limiter. The 3000 bot is the
+ * full-size engine on every core with no limiter, thinking for `thinkMs`. Below that, the engine scores every legal move
  * and the bot picks among all of them with rating-dependent noise, so weaker
  * bots hang pieces, miss captures and overlook mates the way real players do.
  */
-export async function pickBotMove(fen: string, elo: number): Promise<string> {
+export async function pickBotMove(fen: string, elo: number, thinkMs = 1500): Promise<string> {
   const engine = getEngine()
   const chess = new Chess(fen)
   const legal = chess.moves({ verbose: true })
   if (legal.length === 0) return ''
   if (legal.length === 1) return legal[0].lan
 
-  if (elo >= 3000) return (await engine.search(fen, { movetime: 1200 })).bestmove
+  if (elo >= 3000) {
+    const max = await getMaxEngine()
+    return (await max.engine.search(fen, { movetime: thinkMs })).bestmove
+  }
   if (elo >= LIMITER_FROM) return (await engine.search(fen, { movetime: 350, elo })).bestmove
 
   if (Math.random() < randomMoveChance(elo)) {

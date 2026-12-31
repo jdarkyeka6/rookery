@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Chess } from 'chess.js'
 import { Board, type BoardArrow } from './Board'
 import { pickBotMove, type Bot, type TimeControl } from './bots'
-import { getEngine } from './engine'
+import { getEngine, getMaxEngine, maxEngineSupported } from './engine'
 import { Face } from './Face'
 import { Avatar, MoveList, saveGame, type GameRecord } from './shared'
 
@@ -41,6 +41,18 @@ export function PlayView({ bot, color, time, onExit, onReview }: Props) {
   const [clock, setClock] = useState(remaining.current)
   const [flagged, setFlagged] = useState<'w' | 'b' | null>(null)
   const [say, setSay] = useState(bot.lines.greet)
+  // The top bot runs on the big engine, which has to download before the game can start.
+  const usesMaxEngine = bot.elo >= 3000
+  const [engineLabel, setEngineLabel] = useState<string | null>(usesMaxEngine ? null : '')
+  const engineReady = engineLabel !== null
+  useEffect(() => {
+    if (!usesMaxEngine) return
+    let stale = false
+    getMaxEngine().then((max) => !stale && setEngineLabel(max.label))
+    return () => {
+      stale = true
+    }
+  }, [usesMaxEngine])
 
   const fen = chess.fen()
   const moves = useMemo(() => chess.history({ verbose: true }), [chess, version])
@@ -89,11 +101,13 @@ export function PlayView({ bot, color, time, onExit, onReview }: Props) {
 
   // Bot's turn: ask the engine, then play the move after a short human-feeling pause.
   useEffect(() => {
-    if (over || chess.turn() !== botColor) return
+    if (over || !engineReady || chess.turn() !== botColor) return
     let stale = false
     setThinking(true)
     const started = Date.now()
-    pickBotMove(chess.fen(), bot.elo).then(async (uci) => {
+    // With a clock the top bot budgets its time; without one it takes three seconds a move.
+    const thinkMs = time ? Math.max(300, Math.min(3000, remaining.current[botColor] / 40)) : 3000
+    pickBotMove(chess.fen(), bot.elo, thinkMs).then(async (uci) => {
       await sleep(Math.max(0, 500 - (Date.now() - started)))
       if (stale || !uci) return
       chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })
@@ -105,7 +119,7 @@ export function PlayView({ bot, color, time, onExit, onReview }: Props) {
       stale = true
       setThinking(false)
     }
-  }, [version, over, bot.elo, botColor, chess])
+  }, [version, over, engineReady, bot.elo, botColor, chess])
 
   // Run the clock of whoever is to move. It starts once White has made the first move.
   const started = moves.length > 0
@@ -198,7 +212,7 @@ export function PlayView({ bot, color, time, onExit, onReview }: Props) {
         <Board
           fen={fen}
           orientation={color}
-          movable={over ? undefined : color}
+          movable={over || !engineReady ? undefined : color}
           onMove={playMove}
           lastMove={last}
           arrows={hint ? [hint] : []}
@@ -216,6 +230,20 @@ export function PlayView({ bot, color, time, onExit, onReview }: Props) {
           <span>vs {bot.name}</span>
           <span className="muted">{bot.tier} · {bot.elo}{time ? ` · ${time.label}` : ''}</span>
         </div>
+
+        {usesMaxEngine && !engineReady && (
+          <div className="loading-engine">
+            <strong>Loading {bot.name}'s full engine…</strong>
+            <span>About 95 MB the first time, then it is cached.</span>
+            <div className="progress-track indeterminate"><div /></div>
+          </div>
+        )}
+        {usesMaxEngine && engineLabel && (
+          <div className="engine-label">
+            {engineLabel}
+            {!maxEngineSupported() && ' (this browser cannot run the full engine)'}
+          </div>
+        )}
 
         {outcome && (
           <div className="result">

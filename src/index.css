@@ -122,6 +122,14 @@ textarea { width: 100%; background: var(--bg); border: 1px solid var(--line); bo
 .result { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 10px; background: #2a2619; border: 1px solid #e8b04a55; }
 .result-text { font-weight: 700; font-size: 16px; }
 
+/* Top-bot engine loading */
+.loading-engine { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); font-size: 13px; }
+.loading-engine span { color: var(--muted); }
+.progress-track.indeterminate div { width: 35%; animation: slide 1.1s ease-in-out infinite alternate; }
+@keyframes slide { from { margin-left: 0; } to { margin-left: 65%; } }
+@media (prefers-reduced-motion: reduce) { .progress-track.indeterminate div { animation: none; width: 100%; opacity: 0.5; } }
+.engine-label { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
 /* Review */
 .evalbar { position: relative; width: 26px; flex: none; margin: 52px 0; border-radius: 5px; overflow: hidden; background: #33373f; display: flex; flex-direction: column; justify-content: flex-end; }
 .evalbar.flip { justify-content: flex-start; }
