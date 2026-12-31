@@ -24,8 +24,11 @@ export function Board({ fen, orientation, movable, onMove, lastMove, lastMoveCol
     setSelected(null)
   }, [fen])
 
-  // On touch screens the finger hides the piece, so lift it and make it bigger while dragging.
-  const touch = useMemo(() => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches, [])
+  // A finger hides the piece, so lift it and make it bigger while dragging. A touchscreen
+  // laptop has both a mouse and fingers, so decide from each press, not from the device.
+  const [touch, setTouch] = useState(
+    () => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches,
+  )
 
   const canMove = movable !== undefined && chess.turn() === movable && !chess.isGameOver()
   const targets = useMemo(
@@ -72,7 +75,12 @@ export function Board({ fen, orientation, movable, onMove, lastMove, lastMoveCol
   }
 
   return (
-    <div className={`board${canMove ? ' playable' : ''}`}>
+    <div
+      className={`board${canMove ? ' playable' : ''}`}
+      onPointerDownCapture={(e) => setTouch(e.pointerType !== 'mouse')}
+      // A long press on a Windows touch screen opens the right-click menu; keep it off the board.
+      onContextMenu={(e) => e.preventDefault()}
+    >
       <Chessboard
         options={{
           id: 'board',
@@ -86,7 +94,7 @@ export function Board({ fen, orientation, movable, onMove, lastMove, lastMoveCol
           animationDurationInMs: 160,
           dragActivationDistance: touch ? 6 : 2,
           allowDragOffBoard: false,
-          draggingPieceStyle: touch ? { transform: 'scale(1.9) translateY(-28%)' } : { transform: 'scale(1.15)' },
+          draggingPieceStyle: touch ? { transform: 'scale(1.6) translateY(-30%)' } : { transform: 'scale(1.15)' },
           squareStyles,
           arrows: arrows ?? [],
           allowDrawingArrows: false,

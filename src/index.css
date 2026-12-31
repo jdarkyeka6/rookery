@@ -179,7 +179,8 @@ button, select, a { touch-action: manipulation; -webkit-tap-highlight-color: tra
   .ply.on:hover:not(:disabled) { background: #3a3424; }
 }
 
-@media (pointer: coarse) {
+/* any-pointer also matches touchscreen laptops, whose main pointer is a mouse. */
+@media (any-pointer: coarse) {
   .btn, .sides button, .times button, .depth select { min-height: 46px; }
   .topbar nav button { min-height: 44px; }
   .ply { padding: 9px 8px; }
