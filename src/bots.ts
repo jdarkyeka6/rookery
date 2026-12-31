@@ -283,15 +283,48 @@ export const TIME_CONTROLS: TimeControl[] = [
   { label: '15 | 10', base: 900, inc: 10 },
 ]
 
-const lerp = (a: number, b: number, t: number) => a + (b - a) * Math.max(0, Math.min(1, t))
+/** Bots at or above this rating use Stockfish's own Elo limiter. */
+const LIMITER_FROM = 2000
+
+/**
+ * How much a bot's choice wanders from the best move, in centipawns. A bot is
+ * about e times less likely to pick a move for every `noise` centipawns it is
+ * worse than the best one. At 100 Elo this is so large that losing a queen
+ * barely registers; by 1800 the bot almost always plays a top move.
+ */
+export function moveNoise(elo: number) {
+  return 900 * Math.exp(-0.0022 * (elo - 100))
+}
+
+/** Chance that a bot ignores the position entirely and plays any legal move. */
+export function randomMoveChance(elo: number) {
+  return Math.max(0, 0.3 * (1 - (elo - 100) / 600))
+}
+
+/**
+ * Picks a move from scored candidates: every legal move is in the running, and
+ * worse moves are less likely by an amount set by the bot's rating. Mates count
+ * as a large but finite swing, so weak bots can miss them like any other tactic.
+ */
+export function chooseMove(candidates: { move: string; score: number }[], elo: number) {
+  const noise = moveNoise(elo)
+  const best = Math.max(...candidates.map((c) => c.score))
+  const weights = candidates.map((c) => Math.exp(Math.max(c.score - best, -1500) / noise))
+  let roll = Math.random() * weights.reduce((a, b) => a + b, 0)
+  for (let i = 0; i < candidates.length; i++) {
+    roll -= weights[i]
+    if (roll <= 0) return candidates[i].move
+  }
+  return candidates[0].move
+}
 
 /**
  * Picks the bot's move for the position.
  *
- * From 1350 up we lean on Stockfish's built-in Elo limiter. Below that the limiter
- * bottoms out, so we look at the engine's top candidates with a shallow search and
- * choose among them with noise that grows as the rating drops, plus an outright
- * random move some of the time. That gives the weakest bots believable blunders.
+ * From 2000 up we lean on Stockfish's built-in Elo limiter, and the 3000 bot is
+ * the engine at full strength. Below that, the engine scores every legal move
+ * and the bot picks among all of them with rating-dependent noise, so weaker
+ * bots hang pieces, miss captures and overlook mates the way real players do.
  */
 export async function pickBotMove(fen: string, elo: number): Promise<string> {
   const engine = getEngine()
@@ -301,25 +334,18 @@ export async function pickBotMove(fen: string, elo: number): Promise<string> {
   if (legal.length === 1) return legal[0].lan
 
   if (elo >= 3000) return (await engine.search(fen, { movetime: 1200 })).bestmove
-  if (elo >= 1350) return (await engine.search(fen, { movetime: 350, elo })).bestmove
+  if (elo >= LIMITER_FROM) return (await engine.search(fen, { movetime: 350, elo })).bestmove
 
-  const t = (elo - 100) / 1200
-  if (Math.random() < lerp(0.5, 0.03, t)) {
+  if (Math.random() < randomMoveChance(elo)) {
     return legal[Math.floor(Math.random() * legal.length)].lan
   }
 
-  const depth = elo < 500 ? 3 : elo < 900 ? 5 : 7
-  const { lines, bestmove } = await engine.search(fen, { depth, multipv: Math.min(6, legal.length) })
+  const { lines, bestmove } = await engine.search(fen, { depth: 6, multipv: legal.length })
   if (lines.length === 0) return bestmove
 
   const sign = chess.turn() === 'w' ? 1 : -1
-  const temperature = lerp(260, 45, t)
-  const best = Math.max(...lines.map((l) => l.score * sign))
-  const weights = lines.map((l) => Math.exp((Math.max(l.score * sign, best - 1500) - best) / temperature))
-  let roll = Math.random() * weights.reduce((a, b) => a + b, 0)
-  for (let i = 0; i < lines.length; i++) {
-    roll -= weights[i]
-    if (roll <= 0) return lines[i].pv[0]
-  }
-  return lines[0].pv[0]
+  return chooseMove(
+    lines.map((l) => ({ move: l.pv[0], score: l.score * sign })),
+    elo,
+  )
 }
