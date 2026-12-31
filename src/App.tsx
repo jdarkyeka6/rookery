@@ -5,16 +5,38 @@ import { PlayView } from './PlayView'
 import { ReviewView } from './ReviewView'
 import { Face } from './Face'
 import { loadGames, type GameRecord } from './shared'
+import { LocalView } from './LocalView'
+import { Puzzles, Stats } from './Pages'
+import { setSetting, THEMES, useProfile, type Profile, type ThemeId } from './store'
+
+/** The first six bots are always open; after that you beat one to open the next. */
+const FREE_BOTS = 6
+function isUnlocked(index: number, profile: Profile) {
+  if (index < FREE_BOTS || profile.settings.unlockAll) return true
+  const previous = BOTS[index - 1]
+  return profile.games.some((g) => g.botId === previous.id && g.result === 'win')
+}
 
 type View =
   | { name: 'lobby' }
   | { name: 'play'; bot: Bot; color: 'w' | 'b'; time: TimeControl | null; key: number }
   | { name: 'library' }
+  | { name: 'local'; key: number }
+  | { name: 'puzzles' }
+  | { name: 'stats' }
   | { name: 'review'; game: GameRecord }
 
 export default function App() {
   const [view, setView] = useState<View>({ name: 'lobby' })
-  const tab = view.name === 'lobby' || view.name === 'play' ? 'play' : 'review'
+  const tab =
+    view.name === 'lobby' || view.name === 'play' || view.name === 'local'
+      ? 'play'
+      : view.name === 'puzzles' || view.name === 'stats'
+        ? view.name
+        : 'review'
+  const profile = useProfile()
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const unsolved = profile.puzzles.filter((p) => p.solved === 0).length
 
   return (
     <div className="app">
@@ -24,14 +46,57 @@ export default function App() {
         </button>
         <nav>
           <button className={tab === 'play' ? 'on' : ''} onClick={() => setView({ name: 'lobby' })}>Play</button>
+          <button className={tab === 'puzzles' ? 'on' : ''} onClick={() => setView({ name: 'puzzles' })}>
+            Puzzles{unsolved > 0 && <span className="count">{unsolved}</span>}
+          </button>
           <button className={tab === 'review' ? 'on' : ''} onClick={() => setView({ name: 'library' })}>Review</button>
+          <button className={tab === 'stats' ? 'on' : ''} onClick={() => setView({ name: 'stats' })}>Stats</button>
         </nav>
         <span className="pill">Unlimited free review</span>
+        <button className="rating-chip" onClick={() => setView({ name: 'stats' })} title="Your rating">
+          {profile.rating}
+        </button>
+        <button
+          className="icon-btn"
+          aria-label="Settings"
+          aria-expanded={settingsOpen}
+          onClick={() => setSettingsOpen((o) => !o)}
+        >
+          ⚙
+        </button>
+        {settingsOpen && (
+          <div className="settings">
+            <div className="settings-label">Board</div>
+            <div className="swatches">
+              {(Object.keys(THEMES) as ThemeId[]).map((id) => (
+                <button
+                  key={id}
+                  className={profile.settings.theme === id ? 'on' : ''}
+                  onClick={() => setSetting('theme', id)}
+                  title={THEMES[id].name}
+                  aria-label={`${THEMES[id].name} board`}
+                  style={{ background: `linear-gradient(135deg, ${THEMES[id].light} 50%, ${THEMES[id].dark} 50%)` }}
+                />
+              ))}
+            </div>
+            <label className="check">
+              <input type="checkbox" checked={profile.settings.sound} onChange={(e) => setSetting('sound', e.target.checked)} />
+              <span>Sound</span>
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={profile.settings.unlockAll} onChange={(e) => setSetting('unlockAll', e.target.checked)} />
+              <span>Unlock every bot</span>
+            </label>
+          </div>
+        )}
       </header>
 
       <main>
         {view.name === 'lobby' && (
-          <Lobby onStart={(bot, color, time) => setView({ name: 'play', bot, color, time, key: Date.now() })} />
+          <Lobby
+            onStart={(bot, color, time) => setView({ name: 'play', bot, color, time, key: Date.now() })}
+            onLocal={() => setView({ name: 'local', key: Date.now() })}
+          />
         )}
         {view.name === 'play' && (
           <PlayView
@@ -43,6 +108,15 @@ export default function App() {
             onReview={(game) => setView({ name: 'review', game })}
           />
         )}
+        {view.name === 'local' && (
+          <LocalView
+            key={view.key}
+            onExit={() => setView({ name: 'lobby' })}
+            onReview={(game) => setView({ name: 'review', game })}
+          />
+        )}
+        {view.name === 'puzzles' && <Puzzles />}
+        {view.name === 'stats' && <Stats />}
         {view.name === 'library' && <Library onOpen={(game) => setView({ name: 'review', game })} />}
         {view.name === 'review' && (
           <ReviewView key={view.game.id} game={view.game} onBack={() => setView({ name: 'library' })} />
@@ -52,28 +126,49 @@ export default function App() {
   )
 }
 
-function Lobby({ onStart }: { onStart: (bot: Bot, color: 'w' | 'b', time: TimeControl | null) => void }) {
+function Lobby({
+  onStart,
+  onLocal,
+}: {
+  onStart: (bot: Bot, color: 'w' | 'b', time: TimeControl | null) => void
+  onLocal: () => void
+}) {
+  const profile = useProfile()
   const [botId, setBotId] = useState('ines')
   const [side, setSide] = useState<'w' | 'b' | 'random'>('w')
   const [time, setTime] = useState<TimeControl | null>(TIME_CONTROLS[4])
   const bot = BOTS.find((b) => b.id === botId)!
+  const botIndex = BOTS.indexOf(bot)
+  const open = isUnlocked(botIndex, profile)
 
   return (
     <div className="lobby">
       <section>
         <h1>Pick your opponent</h1>
         <p className="muted lead">
-          Fifteen bots from 100 to 3000 Elo. Every game you play can be reviewed move by move, as often as you like.
+          Fifteen bots from 100 to 3000 Elo. Beat one to unlock the next. Every game can be reviewed move by move, as
+          often as you like.
         </p>
         <div className="bot-grid">
-          {BOTS.map((b) => (
-            <button key={b.id} className={`bot${b.id === botId ? ' on' : ''}`} onClick={() => setBotId(b.id)}>
-              <Face traits={b.face} id={b.id} size={56} />
-              <span className="bot-name">{b.name}</span>
-              <span className="bot-elo">{b.elo}</span>
-            </button>
-          ))}
+          {BOTS.map((b, i) => {
+            const unlocked = isUnlocked(i, profile)
+            const beaten = profile.games.some((g) => g.botId === b.id && g.result === 'win')
+            return (
+              <button
+                key={b.id}
+                className={`bot${b.id === botId ? ' on' : ''}${unlocked ? '' : ' locked'}`}
+                onClick={() => setBotId(b.id)}
+              >
+                <Face traits={b.face} id={b.id} size={56} />
+                <span className="bot-name">{b.name}</span>
+                <span className="bot-elo">{b.elo}</span>
+                {!unlocked && <span className="bot-flag" aria-label="Locked">🔒</span>}
+                {beaten && <span className="bot-flag won" aria-label="Beaten">✓</span>}
+              </button>
+            )
+          })}
         </div>
+        <button className="btn friend" onClick={onLocal}>Play a friend on this screen</button>
       </section>
 
       <aside className="panel start">
@@ -99,9 +194,10 @@ function Lobby({ onStart }: { onStart: (bot: Bot, color: 'w' | 'b', time: TimeCo
         </div>
         <button
           className="btn primary big"
+          disabled={!open}
           onClick={() => onStart(bot, side === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : side, time)}
         >
-          Play
+          {open ? 'Play' : `Beat ${BOTS[botIndex - 1].name} to unlock`}
         </button>
       </aside>
     </div>

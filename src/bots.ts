@@ -318,37 +318,136 @@ export function chooseMove(candidates: { move: string; score: number }[], elo: n
   return candidates[0].move
 }
 
+/** Opening lines each kind of player likes, as moves from the starting position. */
+const BOOKS: Record<string, string[]> = {
+  // Goes for the four-move checkmate every single game.
+  scholar: ['e4 e5 Qh5 Nc6 Bc4 g6 Qf3 Nf6', 'e4 e5 Bc4 Nc6 Qh5', 'e4 e5 Nf3 Nc6 Bc4 Nf6 d3', 'd4 d5 e3 Nf6'],
+  open: [
+    'e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6',
+    'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7',
+    'e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3',
+    'd4 d5 c4 e6 Nc3 Nf6 Bg5 Be7',
+  ],
+  attack: [
+    'e4 e5 f4 exf4 Nf3 g5 h4',
+    'e4 e5 Nf3 Nc6 Bc4 Bc5 b4 Bxb4 c3 Ba5 d4',
+    'e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5',
+    'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6 Be3 Bg7',
+    'd4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O',
+  ],
+  solid: [
+    'd4 d5 Bf4 Nf6 e3 e6 Nf3 Bd6',
+    'd4 Nf6 Bf4 d5 e3 e6 Nf3',
+    'e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6',
+    'e4 e6 d4 d5 Nc3 Nf6',
+    'd4 d5 c4 c6 Nf3 Nf6 Nc3 e6',
+  ],
+  prep: [
+    'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O h3',
+    'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 e5 Nb3 Be6',
+    'd4 Nf6 c4 e6 Nc3 Bb4 e3 O-O Bd3 d5 Nf3 c5',
+    'd4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3 h6 Bh4 b6',
+    'c4 e5 Nc3 Nf6 Nf3 Nc6 g3 d5 cxd5 Nxd5 Bg2 Nb6',
+    'Nf3 d5 g3 Nf6 Bg2 c6 O-O',
+  ],
+}
+
+/**
+ * How each bot's taste bends its choices. `check` and `capture` make those
+ * moves more attractive than the engine thinks they are, in units of the bot's
+ * own noise: 1 makes such a move about 2.7 times likelier to be picked.
+ */
+const PLAY: Record<string, { book?: keyof typeof BOOKS; check?: number; capture?: number }> = {
+  pip: {},
+  dot: { check: 2.5 },
+  marlo: {},
+  juno: { book: 'scholar', capture: 1.2 },
+  bram: { book: 'attack', check: 0.6 },
+  ines: { book: 'open', check: 0.4, capture: 0.4 },
+  otto: { book: 'solid', capture: 0.5 },
+  vera: { book: 'solid', capture: 0.8 },
+  soren: { book: 'open' },
+  kaya: { book: 'attack', check: 0.8, capture: 0.3 },
+  lev: { book: 'solid' },
+  anouk: { book: 'prep' },
+  radek: { book: 'prep' },
+  isolde: { book: 'prep' },
+  apex: {},
+}
+
+/** The next move of one of the bot's opening lines, if the game is still following one. */
+function bookMove(bot: Bot, fen: string, history: string[]): string | null {
+  const book = PLAY[bot.id]?.book
+  // Weaker players know their openings for fewer moves.
+  const knows = bot.elo < 1000 ? 6 : bot.elo < 1600 ? 10 : 40
+  if (!book || history.length >= knows) return null
+  const next = BOOKS[book]
+    .map((line) => line.split(' '))
+    .filter((line) => line.length > history.length && history.every((san, i) => line[i] === san))
+    .map((line) => line[history.length])
+  if (next.length === 0) return null
+  try {
+    return new Chess(fen).move(next[Math.floor(Math.random() * next.length)]).lan
+  } catch {
+    return null
+  }
+}
+
+/** How long a person would take over this move: `instant` for forced or memorised ones, `long` for hard choices. */
+export type Feel = 'instant' | 'quick' | 'normal' | 'long'
+export type BotMove = { move: string; feel: Feel }
+
 /**
  * Picks the bot's move for the position.
  *
- * From 2000 up we lean on Stockfish's built-in Elo limiter. The 3000 bot is the
- * full-size engine on every core with no limiter, thinking for `thinkMs`. Below that, the engine scores every legal move
- * and the bot picks among all of them with rating-dependent noise, so weaker
- * bots hang pieces, miss captures and overlook mates the way real players do.
+ * Bots first follow their own opening lines. After that, from 2000 up we lean
+ * on Stockfish's built-in Elo limiter, and the 3000 bot is the full-size engine
+ * on every core with no limiter, thinking for `thinkMs`. Below 2000 the engine
+ * scores every legal move and the bot picks among all of them with noise set by
+ * its rating and a bias set by its style, so weaker bots hang pieces, miss
+ * captures and overlook mates the way real players do.
  */
-export async function pickBotMove(fen: string, elo: number, thinkMs = 1500): Promise<string> {
+export async function pickBotMove(
+  fen: string,
+  bot: Bot,
+  opts: { thinkMs?: number; history?: string[] } = {},
+): Promise<BotMove> {
+  const { elo } = bot
   const engine = getEngine()
   const chess = new Chess(fen)
   const legal = chess.moves({ verbose: true })
-  if (legal.length === 0) return ''
-  if (legal.length === 1) return legal[0].lan
+  if (legal.length === 0) return { move: '', feel: 'instant' }
+  if (legal.length === 1) return { move: legal[0].lan, feel: 'instant' }
+
+  const fromBook = bookMove(bot, fen, opts.history ?? [])
+  if (fromBook) return { move: fromBook, feel: 'quick' }
 
   if (elo >= 3000) {
     const max = await getMaxEngine()
-    return (await max.engine.search(fen, { movetime: thinkMs })).bestmove
+    return { move: (await max.engine.search(fen, { movetime: opts.thinkMs ?? 1500 })).bestmove, feel: 'normal' }
   }
-  if (elo >= LIMITER_FROM) return (await engine.search(fen, { movetime: 350, elo })).bestmove
+  if (elo >= LIMITER_FROM) {
+    return { move: (await engine.search(fen, { movetime: 350, elo })).bestmove, feel: 'normal' }
+  }
 
   if (Math.random() < randomMoveChance(elo)) {
-    return legal[Math.floor(Math.random() * legal.length)].lan
+    return { move: legal[Math.floor(Math.random() * legal.length)].lan, feel: 'quick' }
   }
 
   const { lines, bestmove } = await engine.search(fen, { depth: 6, multipv: legal.length })
-  if (lines.length === 0) return bestmove
+  if (lines.length === 0) return { move: bestmove, feel: 'normal' }
 
   const sign = chess.turn() === 'w' ? 1 : -1
-  return chooseMove(
-    lines.map((l) => ({ move: l.pv[0], score: l.score * sign })),
-    elo,
-  )
+  const taste = PLAY[bot.id] ?? {}
+  const noise = moveNoise(elo)
+  const scores = lines.map((l) => l.score * sign).sort((a, b) => b - a)
+  const candidates = lines.map((l) => {
+    const m = legal.find((x) => x.lan === l.pv[0])
+    const bias =
+      (m && /[+#]/.test(m.san) ? (taste.check ?? 0) : 0) + (m?.captured ? (taste.capture ?? 0) : 0)
+    return { move: l.pv[0], score: l.score * sign + bias * noise }
+  })
+  // One move standing far above the rest is easy to find; several close ones take thought.
+  const gap = scores[0] - (scores[1] ?? scores[0])
+  return { move: chooseMove(candidates, elo), feel: gap > 200 ? 'quick' : gap < 40 ? 'long' : 'normal' }
 }

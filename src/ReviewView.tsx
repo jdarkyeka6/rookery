@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Chess } from 'chess.js'
 import { Board } from './Board'
-import { getEngine, winPct } from './engine'
+import { getEngine, getMaxEngine, maxEngineSupported, winPct, type Engine } from './engine'
 import { analyseGame, CLASS_META, CLASS_ORDER, type Review } from './review'
 import { MoveList, type GameRecord } from './shared'
+import { addPuzzles, recordReview, setSetting, useProfile } from './store'
+import { Trainer, type Drill } from './Trainer'
 
 const DEPTHS = [
   { depth: 10, label: 'Fast' },
@@ -23,21 +25,69 @@ export function ReviewView({ game, onBack }: { game: GameRecord; onBack: () => v
   const [ply, setPly] = useState(0)
   const [review, setReview] = useState<Review | null>(null)
   const [progress, setProgress] = useState(0)
+  const [training, setTraining] = useState(false)
+  const [engineName, setEngineName] = useState('')
+  const useFull = useProfile().settings.fullEngineReview && maxEngineSupported()
 
   useEffect(() => {
     const signal = { cancelled: false }
+    let engine: Engine | null = null
     setReview(null)
     setProgress(0)
-    analyseGame(startFen, moves, depth, (done, total) => !signal.cancelled && setProgress(done / total), signal).then(
-      (r) => r && setReview(r),
-    )
+    setEngineName(useFull ? 'Loading the full engine…' : '')
+    ;(async () => {
+      if (useFull) {
+        const max = await getMaxEngine()
+        engine = max.engine
+        if (!signal.cancelled) setEngineName(max.label)
+      } else {
+        engine = getEngine()
+      }
+      if (signal.cancelled) return
+      const r = await analyseGame(
+        engine, startFen, moves, depth, (done, total) => !signal.cancelled && setProgress(done / total), signal,
+      )
+      if (r) setReview(r)
+    })()
     return () => {
       signal.cancelled = true
-      getEngine().stop()
+      engine?.stop()
     }
-  }, [startFen, moves, depth])
+  }, [startFen, moves, depth, useFull])
+
+  // The moves worth practising: clear errors, by you if we know which side you were.
+  const drills = useMemo<Drill[]>(() => {
+    if (!review) return []
+    return review.moves
+      .filter((r) => r.loss >= 10 && r.good.length > 0 && r.bestSan)
+      .filter((r) => !game.playerColor || r.move.color === game.playerColor)
+      .map((r, i) => ({
+        id: `${game.id}-${i}-${r.move.san}`,
+        fen: r.move.before,
+        good: r.good,
+        bestSan: r.bestSan!,
+        playedSan: r.move.san,
+        reason: r.reason,
+      }))
+  }, [review, game.id, game.playerColor])
+
+  // A reviewed game of your own feeds your stats and your puzzle collection.
+  useEffect(() => {
+    if (!review || !game.playerColor) return
+    const side = game.playerColor === 'w' ? review.white : review.black
+    const { inaccuracy, mistake, blunder } = side.counts
+    recordReview(game.id, side.accuracy, { inaccuracy, mistake, blunder })
+    const mine = review.moves.filter((r) => r.move.color === game.playerColor)
+    addPuzzles(
+      drills
+        // Skip positions that were already lost: there is nothing useful to find in them.
+        .filter((d) => (mine.find((r) => r.move.before === d.fen)?.winBefore ?? 0) >= 20)
+        .map((d) => ({ ...d, gameId: game.id, date: game.date })),
+    )
+  }, [review, drills, game.id, game.date, game.playerColor])
 
   useEffect(() => {
+    if (training) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'ArrowLeft') setPly((p) => Math.max(0, p - 1))
       else if (e.key === 'ArrowRight') setPly((p) => Math.min(moves.length, p + 1))
@@ -48,7 +98,7 @@ export function ReviewView({ game, onBack }: { game: GameRecord; onBack: () => v
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [moves.length])
+  }, [moves.length, training])
 
   // Swipe across the board to step through the game on touch screens.
   const swipeStart = useRef<{ x: number; y: number } | null>(null)
@@ -79,6 +129,17 @@ export function ReviewView({ game, onBack }: { game: GameRecord; onBack: () => v
     reviewed?.bestSan && bestUci
       ? [{ startSquare: bestUci.slice(0, 2), endSquare: bestUci.slice(2, 4), color: '#86c05a' }]
       : []
+
+  if (training) {
+    return (
+      <Trainer
+        title="Practise your mistakes"
+        drills={drills}
+        onExit={() => setTraining(false)}
+        exitLabel="Back to the review"
+      />
+    )
+  }
 
   return (
     <div className="stage">
@@ -137,6 +198,11 @@ export function ReviewView({ game, onBack }: { game: GameRecord; onBack: () => v
               ))}
             </div>
             <EvalGraph review={review} ply={ply} onSelect={setPly} />
+            {drills.length > 0 && (
+              <button className="btn primary" onClick={() => setTraining(true)}>
+                Practise {game.playerColor ? 'your' : 'the'} {drills.length} mistake{drills.length === 1 ? '' : 's'}
+              </button>
+            )}
           </>
         )}
 
@@ -178,6 +244,19 @@ export function ReviewView({ game, onBack }: { game: GameRecord; onBack: () => v
           </label>
           <button className="btn" onClick={onBack}>Back</button>
         </div>
+        {maxEngineSupported() && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={useFull}
+              onChange={(e) => setSetting('fullEngineReview', e.target.checked)}
+            />
+            <span>
+              Use the full engine
+              <small>{engineName || 'Stronger and faster on this machine. About 95 MB the first time.'}</small>
+            </span>
+          </label>
+        )}
       </aside>
     </div>
   )

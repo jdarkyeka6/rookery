@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Chess } from 'chess.js'
-import { Board, type BoardArrow } from './Board'
+import { Board, type BoardArrow, type Premove } from './Board'
 import { pickBotMove, type Bot, type TimeControl } from './bots'
 import { getEngine, getMaxEngine, maxEngineSupported } from './engine'
 import { Face } from './Face'
 import { Avatar, MoveList, saveGame, type GameRecord } from './shared'
+import { playSound, soundForMove } from './sound'
+import { recordGame } from './store'
 
 type Props = {
   bot: Bot
@@ -41,6 +43,11 @@ export function PlayView({ bot, color, time, onExit, onReview }: Props) {
   const [clock, setClock] = useState(remaining.current)
   const [flagged, setFlagged] = useState<'w' | 'b' | null>(null)
   const [say, setSay] = useState(bot.lines.greet)
+  const [flipped, setFlipped] = useState(false)
+  const [premove, setPremove] = useState<Premove | null>(null)
+  // Hints and take-backs are allowed, but a game that used one does not change your rating.
+  const assisted = useRef(false)
+  const [ratingChange, setRatingChange] = useState<{ delta: number; rated: boolean } | null>(null)
   // The top bot runs on the big engine, which has to download before the game can start.
   const usesMaxEngine = bot.elo >= 3000
   const [engineLabel, setEngineLabel] = useState<string | null>(usesMaxEngine ? null : '')
@@ -107,8 +114,18 @@ export function PlayView({ bot, color, time, onExit, onReview }: Props) {
     const started = Date.now()
     // With a clock the top bot budgets its time; without one it takes three seconds a move.
     const thinkMs = time ? Math.max(300, Math.min(3000, remaining.current[botColor] / 40)) : 3000
-    pickBotMove(chess.fen(), bot.elo, thinkMs).then(async (uci) => {
-      await sleep(Math.max(0, 500 - (Date.now() - started)))
+    const history = chess.history()
+    const prev = chess.history({ verbose: true }).at(-1)
+    pickBotMove(chess.fen(), bot, { thinkMs, history }).then(async ({ move: uci, feel }) => {
+      // Take about as long as a person would: fast on forced, memorised and obvious moves,
+      // slow on hard ones, and quicker across the board when the clock is short.
+      const budget = time ? Math.max(500, Math.min(5000, remaining.current[botColor] / 50)) : 1800
+      const pace = { instant: 0.15, quick: 0.4, normal: 1, long: 1.8 }[feel]
+      let wait = budget * pace * (0.6 + Math.random() * 0.8)
+      if (history.length < 10) wait *= 0.5
+      if (prev?.captured && uci.slice(2, 4) === prev.to) wait = Math.min(wait, 600)
+      if (bot.elo >= 3000) wait = 0
+      await sleep(Math.max(350, wait) - (Date.now() - started))
       if (stale || !uci) return
       chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })
       addIncrement(botColor)
@@ -120,6 +137,27 @@ export function PlayView({ bot, color, time, onExit, onReview }: Props) {
       setThinking(false)
     }
   }, [version, over, engineReady, bot.elo, botColor, chess])
+
+  // A queued move is played the moment it becomes legal, and dropped if it is not.
+  useEffect(() => {
+    if (!premove || over || chess.turn() !== color) return
+    setPremove(null)
+    playMove(premove.from, premove.to, 'q')
+  }, [version, premove, over, color, chess])
+
+  // Sounds for every move, and a warning when your clock gets short.
+  useEffect(() => {
+    const m = moves[moves.length - 1]
+    if (m) playSound(soundForMove(m.san, !!m.captured))
+  }, [moves])
+  const lowTime = !!time && clock[color] < 10000 && clock[color] > 0
+  useEffect(() => {
+    if (lowTime) playSound('low')
+  }, [lowTime])
+  const finished = flagged !== null || resigned
+  useEffect(() => {
+    if (finished) playSound('end')
+  }, [finished])
 
   // Run the clock of whoever is to move. It starts once White has made the first move.
   const started = moves.length > 0
@@ -157,6 +195,18 @@ export function PlayView({ bot, color, time, onExit, onReview }: Props) {
     }
     saveGame(game)
     setRecord(game)
+    const youWon = outcome.result === (color === 'w' ? '1-0' : '0-1')
+    const rated = !assisted.current
+    const delta = recordGame({
+      id: gameId,
+      date: game.date,
+      botId: bot.id,
+      botName: bot.name,
+      botElo: bot.elo,
+      result: outcome.result === '1/2-1/2' ? 'draw' : youWon ? 'win' : 'loss',
+      rated,
+    })
+    setRatingChange({ delta, rated })
   }, [outcome, moves.length, chess, color, bot, gameId])
 
   const addIncrement = (side: 'w' | 'b') => {
@@ -178,6 +228,8 @@ export function PlayView({ bot, color, time, onExit, onReview }: Props) {
 
   const takeBack = () => {
     if (thinking || over) return
+    assisted.current = true
+    setPremove(null)
     chess.undo()
     if (chess.turn() !== color) chess.undo()
     setHint(null)
@@ -186,6 +238,7 @@ export function PlayView({ bot, color, time, onExit, onReview }: Props) {
 
   const showHint = async () => {
     if (over || chess.turn() !== color) return
+    assisted.current = true
     const { bestmove } = await getEngine().search(fen, { depth: 12 })
     if (chess.fen() === fen && bestmove) {
       setHint({ startSquare: bestmove.slice(0, 2), endSquare: bestmove.slice(2, 4), color: '#86c05a' })
@@ -211,9 +264,11 @@ export function PlayView({ bot, color, time, onExit, onReview }: Props) {
         </div>
         <Board
           fen={fen}
-          orientation={color}
+          orientation={flipped ? botColor : color}
           movable={over || !engineReady ? undefined : color}
           onMove={playMove}
+          onPremove={setPremove}
+          premove={premove}
           lastMove={last}
           arrows={hint ? [hint] : []}
         />
@@ -248,6 +303,13 @@ export function PlayView({ bot, color, time, onExit, onReview }: Props) {
         {outcome && (
           <div className="result">
             <div className="result-text">{outcome.text}</div>
+            {ratingChange && (
+              <div className="rating-change">
+                {ratingChange.rated
+                  ? `Your rating: ${ratingChange.delta >= 0 ? '+' : ''}${ratingChange.delta}`
+                  : 'Unrated: you used a hint or a take-back.'}
+              </div>
+            )}
             <button className="btn primary" disabled={!record} onClick={() => record && onReview(record)}>
               Review this game — free
             </button>
@@ -268,6 +330,7 @@ export function PlayView({ bot, color, time, onExit, onReview }: Props) {
             </button>
           </div>
         )}
+        <button className="btn subtle" onClick={() => setFlipped((f) => !f)}>Flip board</button>
       </aside>
     </div>
   )
