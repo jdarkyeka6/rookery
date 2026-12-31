@@ -3,6 +3,7 @@ import { Chess } from 'chess.js'
 import { Board, type BoardArrow } from './Board'
 import { pickBotMove, type Bot, type TimeControl } from './bots'
 import { getEngine } from './engine'
+import { Face } from './Face'
 import { Avatar, MoveList, saveGame, type GameRecord } from './shared'
 
 type Props = {
@@ -39,6 +40,7 @@ export function PlayView({ bot, color, time, onExit, onReview }: Props) {
   const remaining = useRef({ w: (time?.base ?? 0) * 1000, b: (time?.base ?? 0) * 1000 })
   const [clock, setClock] = useState(remaining.current)
   const [flagged, setFlagged] = useState<'w' | 'b' | null>(null)
+  const [say, setSay] = useState(bot.lines.greet)
 
   const fen = chess.fen()
   const moves = useMemo(() => chess.history({ verbose: true }), [chess, version])
@@ -66,6 +68,24 @@ export function PlayView({ bot, color, time, onExit, onReview }: Props) {
     if (chess.isDraw()) return { result: '1/2-1/2', text: 'Draw by the fifty-move rule.' }
     return null
   }, [chess, version, resigned, flagged, color, bot.name])
+
+  // The bot reacts in character to what just happened on the board.
+  useEffect(() => {
+    if (outcome) {
+      const draw = outcome.result === '1/2-1/2'
+      const botWon = outcome.result === (botColor === 'w' ? '1-0' : '0-1')
+      setSay(draw ? bot.lines.draw : botWon ? bot.lines.win : bot.lines.lose)
+      return
+    }
+    const last = moves[moves.length - 1]
+    if (!last) return
+    if (last.color === botColor) {
+      if (last.san.includes('+')) setSay(bot.lines.check)
+      else if (last.captured) setSay(bot.lines.takes)
+    } else if (last.captured && last.captured !== 'p') {
+      setSay(bot.lines.loses)
+    }
+  }, [moves, outcome, bot, botColor])
 
   // Bot's turn: ask the engine, then play the move after a short human-feeling pause.
   useEffect(() => {
@@ -165,11 +185,14 @@ export function PlayView({ bot, color, time, onExit, onReview }: Props) {
     <div className="stage">
       <div className="board-col">
         <div className="player-strip">
-          <Avatar name={bot.name} hue={bot.hue} size={36} />
-          <div>
-            <strong>{bot.name}</strong> <span className="muted">{bot.elo}</span>
+          <Face traits={bot.face} id={`${bot.id}-play`} size={44} />
+          <div className="who">
+            <div>
+              <strong>{bot.name}</strong> <span className="muted">{bot.elo}</span>
+              {thinking && <span className="thinking"> · thinking…</span>}
+            </div>
+            <div className="say" key={say}>“{say}”</div>
           </div>
-          {thinking && <span className="thinking">thinking…</span>}
           {time && <Clock ms={clock[botColor]} active={!over && started && chess.turn() === botColor} />}
         </div>
         <Board

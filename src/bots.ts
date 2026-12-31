@@ -1,31 +1,274 @@
 import { Chess } from 'chess.js'
 import { getEngine } from './engine'
 
+import type { FaceTraits } from './Face'
+
+export type BotLines = {
+  greet: string
+  /** The bot captures something. */
+  takes: string
+  /** The bot loses a piece. */
+  loses: string
+  check: string
+  win: string
+  lose: string
+  draw: string
+}
+
 export type Bot = {
   id: string
   name: string
   elo: number
   tier: string
-  blurb: string
-  hue: number
+  /** Short "who they are" line shown under the name. */
+  tagline: string
+  bio: string
+  style: string
+  face: FaceTraits
+  lines: BotLines
 }
 
 export const BOTS: Bot[] = [
-  { id: 'pip', name: 'Pip', elo: 100, tier: 'Beginner', blurb: 'Just learned how the horse moves. Hangs everything.', hue: 140 },
-  { id: 'dot', name: 'Dot', elo: 250, tier: 'Beginner', blurb: 'Loves checks. Any check. Even bad ones.', hue: 160 },
-  { id: 'marlo', name: 'Marlo', elo: 400, tier: 'Beginner', blurb: 'Knows the rules, forgets the queen.', hue: 180 },
-  { id: 'juno', name: 'Juno', elo: 600, tier: 'Novice', blurb: 'Takes what you leave hanging, most of the time.', hue: 200 },
-  { id: 'bram', name: 'Bram', elo: 800, tier: 'Novice', blurb: 'Solid for ten moves, then gets creative.', hue: 215 },
-  { id: 'ines', name: 'Ines', elo: 1000, tier: 'Casual', blurb: 'Spots one-move tactics. Misses the second move.', hue: 230 },
-  { id: 'otto', name: 'Otto', elo: 1200, tier: 'Casual', blurb: 'Plays sensible chess and punishes loose pieces.', hue: 250 },
-  { id: 'vera', name: 'Vera', elo: 1400, tier: 'Club', blurb: 'A steady club player with a mean endgame.', hue: 270 },
-  { id: 'soren', name: 'Søren', elo: 1600, tier: 'Club', blurb: 'Calculates cleanly and rarely drops material.', hue: 290 },
-  { id: 'kaya', name: 'Kaya', elo: 1800, tier: 'Advanced', blurb: 'Sharp tactician. Do not leave your king in the centre.', hue: 320 },
-  { id: 'lev', name: 'Lev', elo: 2000, tier: 'Expert', blurb: 'Expert strength. Squeezes small advantages.', hue: 345 },
-  { id: 'anouk', name: 'Anouk', elo: 2200, tier: 'Master', blurb: 'Master level. Your mistakes will be converted.', hue: 10 },
-  { id: 'radek', name: 'Radek', elo: 2500, tier: 'Grandmaster', blurb: 'Grandmaster strength. Good luck finding counterplay.', hue: 25 },
-  { id: 'isolde', name: 'Isolde', elo: 2800, tier: 'Super GM', blurb: 'World-elite play. Every move has a point.', hue: 38 },
-  { id: 'apex', name: 'Apex', elo: 3000, tier: 'Engine', blurb: 'Stockfish with the limiter off. No human has a chance.', hue: 48 },
+  {
+    id: 'pip', name: 'Pip', elo: 100, tier: 'Beginner',
+    tagline: 'Age 6 · learned the rules yesterday',
+    bio: 'Pip was taught chess by an older cousin over one rainy afternoon and has not stopped talking about the horsey since.',
+    style: 'Moves whichever piece looks the most fun. Leaves everything hanging.',
+    face: { bg: '#2f6b4a', skin: '#f3c9a5', shirt: '#f2c641', hair: { style: 'spiky', color: '#c9722e' }, eyes: 'wide', brows: 'raised', mouth: 'grin', gapTooth: true, freckles: true },
+    lines: {
+      greet: 'Hi! I know how the horsey moves now!',
+      takes: 'I got one! I got one!',
+      loses: 'Hey, I was using that.',
+      check: 'Check! Is that good?',
+      win: 'I WON? Mum! MUM!',
+      lose: 'Good game. Can we play again?',
+      draw: 'Does a tie mean we both win?',
+    },
+  },
+  {
+    id: 'dot', name: 'Dot', elo: 250, tier: 'Beginner',
+    tagline: 'Age 9 · school chess club, week three',
+    bio: 'Dot joined chess club because her best friend did. She has one rule: if a check exists, play it.',
+    style: 'Checks you at every opportunity, whether or not it helps.',
+    face: { bg: '#2b6a66', skin: '#8d5a3b', shirt: '#e8647a', hair: { style: 'buns', color: '#2a1a14' }, eyes: 'happy', brows: 'raised', mouth: 'grin', blush: true },
+    lines: {
+      greet: 'Ready? I am going to check you SO much.',
+      takes: 'Yoink!',
+      loses: 'Oh no. That one was my favourite.',
+      check: 'Check! Check check check!',
+      win: 'Wait, that was checkmate? I did a checkmate!',
+      lose: 'You are really good. Are you a grown-up?',
+      draw: 'Nobody won? That is kind of boring.',
+    },
+  },
+  {
+    id: 'marlo', name: 'Marlo', elo: 400, tier: 'Beginner',
+    tagline: 'Age 24 · plays between surf sessions',
+    bio: 'Marlo keeps a magnetic board in the van and plays whoever is parked next to him. Winning is not really the point.',
+    style: 'Relaxed to a fault. Knows the rules, forgets about the queen.',
+    face: { bg: '#2a6079', skin: '#d9a273', shirt: '#4fb3a5', hair: { style: 'long', color: '#d8b46a' }, eyes: 'sleepy', brows: 'flat', mouth: 'smile', beard: 'stubble' },
+    lines: {
+      greet: 'Hey. No stress, just a chill game.',
+      takes: 'Oh nice, free stuff.',
+      loses: 'Ah. Was that not protected? Fair enough.',
+      check: 'Check, I think.',
+      win: 'Whoa. Did not see that coming either.',
+      lose: 'Nicely played. Good vibes.',
+      draw: 'A draw. Everybody leaves happy.',
+    },
+  },
+  {
+    id: 'juno', name: 'Juno', elo: 600, tier: 'Novice',
+    tagline: 'Age 19 · art student',
+    bio: 'Juno got into chess for the look of the pieces and stayed for the patterns. She sketches positions she likes.',
+    style: 'Grabs what you leave hanging, then loses the thread.',
+    face: { bg: '#3b4f8a', skin: '#f1d2b6', shirt: '#22252b', hair: { style: 'bob', color: '#3e6fd6' }, eyes: 'dot', brows: 'flat', mouth: 'smirk', glasses: true, earrings: true },
+    lines: {
+      greet: 'Go easy, I mostly play for the aesthetics.',
+      takes: 'You left that out, so I am taking it.',
+      loses: 'Hm. That ruins the composition.',
+      check: 'Check. Pretty diagonal, no?',
+      win: 'Oh! I am framing this one.',
+      lose: 'Well played. That finish was actually lovely.',
+      draw: 'Balanced. I can live with balanced.',
+    },
+  },
+  {
+    id: 'bram', name: 'Bram', elo: 800, tier: 'Novice',
+    tagline: 'Age 71 · retired baker',
+    bio: 'Bram played every Sunday behind the bakery counter for forty years. He opens solidly, then cannot resist an adventure.',
+    style: 'Sound for ten moves, then gets creative.',
+    face: { bg: '#4a3f7a', skin: '#eec3a2', shirt: '#f4efe6', hair: { style: 'bald', color: '#d9d9d9' }, eyes: 'happy', brows: 'raised', mouth: 'smile', beard: 'mustache', blush: true },
+    lines: {
+      greet: 'Sit down, sit down. White or black, my friend?',
+      takes: 'Thank you kindly, I will have that.',
+      loses: 'Ach. My wife always said I rush.',
+      check: 'Check! Watch your king, young one.',
+      win: 'Ha! Forty years of Sundays, that is what that was.',
+      lose: 'Well done. You earned a pastry.',
+      draw: 'A fair result. Same time next week?',
+    },
+  },
+  {
+    id: 'ines', name: 'Ines', elo: 1000, tier: 'Casual',
+    tagline: 'Age 28 · café regular',
+    bio: 'Ines plays blitz over espresso at the same corner table every morning and trash-talks in three languages.',
+    style: 'Spots one-move tactics. Misses the second move.',
+    face: { bg: '#5a3d86', skin: '#c98f62', shirt: '#e8b04a', hair: { style: 'curly', color: '#2b1b17' }, eyes: 'wide', brows: 'raised', mouth: 'smirk', earrings: true },
+    lines: {
+      greet: 'One game before my coffee gets cold?',
+      takes: 'You were not using that, were you?',
+      loses: 'Okay, okay. That one stung.',
+      check: 'Check, cariño.',
+      win: 'And that is why I pay for nobody\'s coffee.',
+      lose: 'Fine. This round is on me.',
+      draw: 'Draw? We split the bill then.',
+    },
+  },
+  {
+    id: 'otto', name: 'Otto', elo: 1200, tier: 'Casual',
+    tagline: 'Age 45 · accountant',
+    bio: 'Otto treats every game like an audit. He counts attackers and defenders twice before touching a piece.',
+    style: 'Sensible and tidy. Punishes loose pieces.',
+    face: { bg: '#6a3a7c', skin: '#f0cfae', shirt: '#dfe5ee', hair: { style: 'sidepart', color: '#5b4636' }, eyes: 'dot', brows: 'flat', mouth: 'flat', glasses: true },
+    lines: {
+      greet: 'Good day. I trust you have counted your pawns.',
+      takes: 'That piece was undefended. I checked twice.',
+      loses: 'An accounting error on my part.',
+      check: 'Check. Please respond accordingly.',
+      win: 'The books balance. Thank you for the game.',
+      lose: 'I will be reviewing where the numbers went wrong.',
+      draw: 'A neutral ledger. Acceptable.',
+    },
+  },
+  {
+    id: 'vera', name: 'Vera', elo: 1400, tier: 'Club',
+    tagline: 'Age 63 · club captain',
+    bio: 'Vera has run her town chess club for three decades and has beaten most of its members since they were children.',
+    style: 'Patient and steady, with a mean endgame.',
+    face: { bg: '#7a3a6c', skin: '#e9c4a6', shirt: '#3d6b5c', hair: { style: 'bun', color: '#b9bcc4' }, eyes: 'sharp', brows: 'flat', mouth: 'flat', glasses: true, earrings: true },
+    lines: {
+      greet: 'Shake hands first. We do things properly here.',
+      takes: 'You must look after your pieces, dear.',
+      loses: 'Hm. Noted.',
+      check: 'Check.',
+      win: 'Endgames, dear. Study your endgames.',
+      lose: 'Well played. I shall want a rematch on club night.',
+      draw: 'A draw is nothing to be ashamed of.',
+    },
+  },
+  {
+    id: 'soren', name: 'Søren', elo: 1600, tier: 'Club',
+    tagline: 'Age 34 · bridge engineer',
+    bio: 'Søren builds bridges by day and pawn structures by night. He distrusts anything he has not calculated.',
+    style: 'Calculates cleanly and rarely drops material.',
+    face: { bg: '#863a57', skin: '#f2d3b8', shirt: '#394150', hair: { style: 'beanie', color: '#c9722e' }, eyes: 'dot', brows: 'flat', mouth: 'smile', beard: 'full' },
+    lines: {
+      greet: 'Hej. Let us see whose structure holds.',
+      takes: 'That was load-bearing, I think.',
+      loses: 'A miscalculation. It happens under stress.',
+      check: 'Check. The supports are failing.',
+      win: 'It held. Good game.',
+      lose: 'Your design was better. Tak for the game.',
+      draw: 'Stable on both sides. Fine.',
+    },
+  },
+  {
+    id: 'kaya', name: 'Kaya', elo: 1800, tier: 'Advanced',
+    tagline: 'Age 22 · park blitz hustler',
+    bio: 'Kaya made her name at the stone tables in the park, playing five-minute games for lunch money and never once offering a draw.',
+    style: 'Sharp tactician who goes straight for your king.',
+    face: { bg: '#8f3a44', skin: '#a56b46', shirt: '#22252b', hair: { style: 'short', color: '#1d1512' }, eyes: 'sharp', brows: 'angry', mouth: 'smirk', headband: '#e5483f' },
+    lines: {
+      greet: 'Clock is running. Try to keep up.',
+      takes: 'Mine now.',
+      loses: 'Cute. It will not save you.',
+      check: 'Check. Run.',
+      win: 'Next!',
+      lose: 'Alright. Respect. Again, double or nothing?',
+      draw: 'A draw? I do not do draws. Again.',
+    },
+  },
+  {
+    id: 'lev', name: 'Lev', elo: 2000, tier: 'Expert',
+    tagline: 'Age 68 · old-school coach',
+    bio: 'Lev has coached three generations of juniors with the same battered endgame manual and the same four proverbs.',
+    style: 'Positional. Collects small advantages and never gives them back.',
+    face: { bg: '#8a4a2f', skin: '#ecc6a4', shirt: '#6b5a48', hair: { style: 'short', color: '#cfd2d6' }, eyes: 'sleepy', brows: 'flat', mouth: 'smile', glasses: true, beard: 'full' },
+    lines: {
+      greet: 'Sit. We play slowly and we think.',
+      takes: 'A pawn is a pawn.',
+      loses: 'Good. You are learning.',
+      check: 'Check. Do not panic, think.',
+      win: 'The small advantages add up. Remember this.',
+      lose: 'Excellent. Today the student teaches.',
+      draw: 'A correct result between correct players.',
+    },
+  },
+  {
+    id: 'anouk', name: 'Anouk', elo: 2200, tier: 'Master',
+    tagline: 'Age 26 · national master',
+    bio: 'Anouk earned her title at nineteen and now streams opening prep to an audience that mostly comes for the dry commentary.',
+    style: 'Deep preparation and clean technique. Converts every edge.',
+    face: { bg: '#7d5a26', skin: '#e3b58f', shirt: '#7b4fc9', hair: { style: 'long', color: '#1f1a1c' }, eyes: 'sharp', brows: 'raised', mouth: 'smirk', earrings: true },
+    lines: {
+      greet: 'I have looked at this opening for about two hundred hours. You?',
+      takes: 'That was in my notes.',
+      loses: 'Interesting. Not in the file.',
+      check: 'Check, as planned.',
+      win: 'Chat called it on move twelve.',
+      lose: 'Okay, that goes in the file. Well played.',
+      draw: 'A theoretical draw. I will allow it.',
+    },
+  },
+  {
+    id: 'radek', name: 'Radek', elo: 2500, tier: 'Grandmaster',
+    tagline: 'Age 38 · grandmaster',
+    bio: 'Radek has spent twenty years on the open-tournament circuit, living out of a suitcase and winning rook endgames at midnight.',
+    style: 'Relentless pressure. Good luck finding counterplay.',
+    face: { bg: '#6d6524', skin: '#e7bd9a', shirt: '#2c3440', hair: { style: 'slick', color: '#2a2320' }, eyes: 'sharp', brows: 'angry', mouth: 'flat', beard: 'stubble' },
+    lines: {
+      greet: 'Let us begin.',
+      takes: 'Yes.',
+      loses: 'A temporary matter.',
+      check: 'Check.',
+      win: 'As expected. Thank you.',
+      lose: 'You played a very good game. I mean that.',
+      draw: 'Draw. You defended well.',
+    },
+  },
+  {
+    id: 'isolde', name: 'Isolde', elo: 2800, tier: 'Super GM',
+    tagline: 'Age 31 · world top ten',
+    bio: 'Isolde plays as if she has already seen the game. Opponents describe losing to her as being politely walked to the door.',
+    style: 'World-elite. Every move has a point you will understand later.',
+    face: { bg: '#4f6a2a', skin: '#f3d9c4', shirt: '#f4efe6', hair: { style: 'bob', color: '#e3e6ea' }, eyes: 'sleepy', brows: 'flat', mouth: 'smile' },
+    lines: {
+      greet: 'Good luck. Play what you believe in.',
+      takes: 'That had to go, I am afraid.',
+      loses: 'Yes. I thought you might.',
+      check: 'Check.',
+      win: 'Thank you. You held longer than most.',
+      lose: 'Remarkable. Please show me what you saw.',
+      draw: 'A fine game. Truly.',
+    },
+  },
+  {
+    id: 'apex', name: 'Apex', elo: 3000, tier: 'Engine',
+    tagline: 'Stockfish with the limiter off',
+    bio: 'Apex is not a person. It is the full engine, searching millions of positions a second, with a small speaker bolted on.',
+    style: 'Perfect, as far as anyone can tell. No human has a chance.',
+    face: { bg: '#2c3440', skin: '#d5dbe2', shirt: '#7d8792', robot: true },
+    lines: {
+      greet: 'Evaluation: 0.0. That will change.',
+      takes: 'Material acquired.',
+      loses: 'Sacrifice accepted. This was calculated.',
+      check: 'Check. Forced line detected.',
+      win: 'Result as predicted. Thank you for the data.',
+      lose: 'Error. This outcome is not in the search tree.',
+      draw: 'Draw. Your play was near optimal.',
+    },
+  },
 ]
 
 export type TimeControl = { label: string; base: number; inc: number }

@@ -75,17 +75,26 @@ textarea { width: 100%; background: var(--bg); border: 1px solid var(--line); bo
 
 /* Board stage */
 .stage { display: grid; grid-template-columns: minmax(0, auto) 340px; gap: 24px; align-items: start; justify-content: center; width: 100%; }
-.board-col { width: min(calc(100vh - 215px), 100%); min-width: 300px; }
+.board-col { width: min(calc(100vh - 226px), 100%); min-width: 300px; }
 .board-col.with-bar { display: flex; gap: 10px; width: min(calc(100vh - 180px), 100%); }
 .board-stack { flex: 1; min-width: 0; }
 .board { border-radius: 6px; box-shadow: 0 12px 40px #0008; }
 .player-strip { display: flex; align-items: center; gap: 10px; padding: 8px 2px; min-height: 52px; }
 .thinking { margin-left: auto; font-size: 13px; color: var(--accent); }
+.face { border-radius: 50%; flex: none; display: block; }
+.who { min-width: 0; flex: 1; }
+.say { font-size: 13px; color: var(--muted); font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: say-in 0.25s ease; }
+@keyframes say-in { from { opacity: 0; transform: translateY(3px); } }
+@media (prefers-reduced-motion: reduce) { .say { animation: none; } }
+.tagline { font-size: 13px; color: var(--accent); }
+.bio { margin: 0; font-size: 14px; }
+.style-line { margin: 0; font-size: 13px; color: var(--muted); }
+.style-line span { display: block; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text); }
+.quote { margin: 0; font-size: 13px; font-style: italic; color: var(--muted); }
 .clock {
   margin-left: auto; min-width: 92px; text-align: right; padding: 6px 12px; border-radius: 8px;
   background: var(--raised); color: var(--muted); font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums;
 }
-.thinking + .clock { margin-left: 0; }
 .clock.active { background: #ebe4d2; color: #1b1d21; }
 .clock.low.active { background: #e5483f; color: #fff; }
 .times { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; width: 100%; }
@@ -151,3 +160,4 @@ textarea { width: 100%; background: var(--bg); border: 1px solid var(--line); bo
   .panel.start { position: static; }
   .pill { display: none; }
 }
+.thinking + .clock { margin-left: 0; }

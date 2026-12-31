@@ -3,7 +3,8 @@ import { Chess } from 'chess.js'
 import { BOTS, TIME_CONTROLS, type Bot, type TimeControl } from './bots'
 import { PlayView } from './PlayView'
 import { ReviewView } from './ReviewView'
-import { Avatar, loadGames, type GameRecord } from './shared'
+import { Face } from './Face'
+import { loadGames, type GameRecord } from './shared'
 
 type View =
   | { name: 'lobby' }
@@ -67,7 +68,7 @@ function Lobby({ onStart }: { onStart: (bot: Bot, color: 'w' | 'b', time: TimeCo
         <div className="bot-grid">
           {BOTS.map((b) => (
             <button key={b.id} className={`bot${b.id === botId ? ' on' : ''}`} onClick={() => setBotId(b.id)}>
-              <Avatar name={b.name} hue={b.hue} />
+              <Face traits={b.face} id={b.id} size={56} />
               <span className="bot-name">{b.name}</span>
               <span className="bot-elo">{b.elo}</span>
             </button>
@@ -76,10 +77,13 @@ function Lobby({ onStart }: { onStart: (bot: Bot, color: 'w' | 'b', time: TimeCo
       </section>
 
       <aside className="panel start">
-        <Avatar name={bot.name} hue={bot.hue} size={72} />
+        <Face traits={bot.face} id={`${bot.id}-big`} size={104} />
         <h2>{bot.name}</h2>
         <div className="muted">{bot.tier} · {bot.elo} Elo</div>
-        <p>{bot.blurb}</p>
+        <div className="tagline">{bot.tagline}</div>
+        <p className="bio">{bot.bio}</p>
+        <p className="style-line"><span>Style</span>{bot.style}</p>
+        <p className="quote">“{bot.lines.greet}”</p>
         <div className="sides">
           {(['w', 'random', 'b'] as const).map((s) => (
             <button key={s} className={side === s ? 'on' : ''} onClick={() => setSide(s)}>
