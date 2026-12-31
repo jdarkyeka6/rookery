@@ -24,6 +24,9 @@ export function Board({ fen, orientation, movable, onMove, lastMove, lastMoveCol
     setSelected(null)
   }, [fen])
 
+  // On touch screens the finger hides the piece, so lift it and make it bigger while dragging.
+  const touch = useMemo(() => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches, [])
+
   const canMove = movable !== undefined && chess.turn() === movable && !chess.isGameOver()
   const targets = useMemo(
     () => (selected && canMove ? chess.moves({ square: selected as Square, verbose: true }) : []),
@@ -69,7 +72,7 @@ export function Board({ fen, orientation, movable, onMove, lastMove, lastMoveCol
   }
 
   return (
-    <div className="board">
+    <div className={`board${canMove ? ' playable' : ''}`}>
       <Chessboard
         options={{
           id: 'board',
@@ -81,6 +84,9 @@ export function Board({ fen, orientation, movable, onMove, lastMove, lastMoveCol
           darkSquareNotationStyle: { color: '#ebe4d2' },
           boardStyle: { borderRadius: 6, overflow: 'hidden' },
           animationDurationInMs: 160,
+          dragActivationDistance: touch ? 6 : 2,
+          allowDragOffBoard: false,
+          draggingPieceStyle: touch ? { transform: 'scale(1.9) translateY(-28%)' } : { transform: 'scale(1.15)' },
           squareStyles,
           arrows: arrows ?? [],
           allowDrawingArrows: false,

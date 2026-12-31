@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Chess } from 'chess.js'
 import { Board } from './Board'
 import { getEngine, winPct } from './engine'
@@ -50,6 +50,23 @@ export function ReviewView({ game, onBack }: { game: GameRecord; onBack: () => v
     return () => window.removeEventListener('keydown', onKey)
   }, [moves.length])
 
+  // Swipe across the board to step through the game on touch screens.
+  const swipeStart = useRef<{ x: number; y: number } | null>(null)
+  const onTouchStart = (e: React.TouchEvent) => {
+    const t = e.touches[0]
+    swipeStart.current = e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null
+  }
+  const onTouchEnd = (e: React.TouchEvent) => {
+    const start = swipeStart.current
+    swipeStart.current = null
+    if (!start) return
+    const t = e.changedTouches[0]
+    const dx = t.clientX - start.x
+    const dy = t.clientY - start.y
+    if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.5) return
+    setPly((p) => (dx < 0 ? Math.min(moves.length, p + 1) : Math.max(0, p - 1)))
+  }
+
   const current = ply > 0 ? moves[ply - 1] : undefined
   const reviewed = ply > 0 ? review?.moves[ply - 1] : undefined
   const meta = reviewed && CLASS_META[reviewed.cls]
@@ -70,7 +87,7 @@ export function ReviewView({ game, onBack }: { game: GameRecord; onBack: () => v
           <div className="evalbar-white" style={{ height: `${whitePct}%` }} />
           <span className="evalbar-label">{position?.label ?? '…'}</span>
         </div>
-        <div className="board-stack">
+        <div className="board-stack" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
           <div className="player-strip"><strong>{orientation === 'w' ? game.black : game.white}</strong></div>
           <Board
             fen={current?.after ?? startFen}
@@ -123,7 +140,7 @@ export function ReviewView({ game, onBack }: { game: GameRecord; onBack: () => v
           </>
         )}
 
-        <div className="controls">
+        <div className="controls nav">
           <button className="btn" onClick={() => setPly(0)} aria-label="First move">⏮</button>
           <button className="btn" onClick={() => setPly((p) => Math.max(0, p - 1))} aria-label="Previous move">◀</button>
           <button className="btn" onClick={() => setPly((p) => Math.min(moves.length, p + 1))} aria-label="Next move">▶</button>
@@ -143,7 +160,7 @@ export function ReviewView({ game, onBack }: { game: GameRecord; onBack: () => v
             </>
           ) : (
             <p className="muted">
-              {ply === 0 ? 'Step through the game with the arrow keys or the buttons below.' : 'Waiting for analysis…'}
+              {ply === 0 ? 'Step through the game with the buttons, the arrow keys, or by swiping across the board.' : 'Waiting for analysis…'}
             </p>
           )}
         </div>
