@@ -23,8 +23,12 @@ export type SearchOptions = {
 
 export const MATE_SCORE = 100000
 
-const LITE_URL = '/engine/stockfish-19-lite-single.js'
-const FULL_URL = '/engine/stockfish-19.js'
+// The version suffix matters. Browsers that cached these files before the site
+// sent cross-origin isolation headers hold copies without those headers, and a
+// page that is isolated refuses to start a worker from such a copy. A new
+// address makes every browser fetch the file again. Bump it if the headers change.
+const LITE_URL = '/engine/stockfish-19-lite-single.js?v=2'
+const FULL_URL = '/engine/stockfish-19.js?v=2'
 
 export class Engine {
   private worker: Worker

@@ -1,5 +1,5 @@
 import { Chess } from 'chess.js'
-import { getEngine, getMaxEngine } from './engine'
+import { getEngine, getMaxEngine, type Engine } from './engine'
 
 import type { FaceTraits } from './Face'
 
@@ -306,8 +306,7 @@ export function randomMoveChance(elo: number) {
  * worse moves are less likely by an amount set by the bot's rating. Mates count
  * as a large but finite swing, so weak bots can miss them like any other tactic.
  */
-export function chooseMove(candidates: { move: string; score: number }[], elo: number) {
-  const noise = moveNoise(elo)
+export function chooseMove(candidates: { move: string; score: number }[], noise: number) {
   const best = Math.max(...candidates.map((c) => c.score))
   const weights = candidates.map((c) => Math.exp(Math.max(c.score - best, -1500) / noise))
   let roll = Math.random() * weights.reduce((a, b) => a + b, 0)
@@ -375,6 +374,21 @@ const PLAY: Record<string, { book?: keyof typeof BOOKS; check?: number; capture?
   apex: {},
 }
 
+/** The two dials that set how strong a sub-2000 bot plays. */
+export type Strength = {
+  /** Centipawns of wander: the bot is about e times less likely to pick a move for every `noise` it is worse. */
+  noise: number
+  /** Chance of ignoring the position and playing any legal move. */
+  random: number
+}
+
+/** Values found by scripts/calibrate.ts; bots without an entry fall back to the formulas above. */
+const TUNED: Record<string, Strength> = {}
+
+export function strengthOf(bot: Bot): Strength {
+  return TUNED[bot.id] ?? { noise: moveNoise(bot.elo), random: randomMoveChance(bot.elo) }
+}
+
 /** The next move of one of the bot's opening lines, if the game is still following one. */
 function bookMove(bot: Bot, fen: string, history: string[]): string | null {
   const book = PLAY[bot.id]?.book
@@ -410,10 +424,11 @@ export type BotMove = { move: string; feel: Feel }
 export async function pickBotMove(
   fen: string,
   bot: Bot,
-  opts: { thinkMs?: number; history?: string[] } = {},
+  opts: { thinkMs?: number; history?: string[]; engine?: Engine; strength?: Strength } = {},
 ): Promise<BotMove> {
   const { elo } = bot
-  const engine = getEngine()
+  const engine = opts.engine ?? getEngine()
+  const strength = opts.strength ?? strengthOf(bot)
   const chess = new Chess(fen)
   const legal = chess.moves({ verbose: true })
   if (legal.length === 0) return { move: '', feel: 'instant' }
@@ -430,7 +445,7 @@ export async function pickBotMove(
     return { move: (await engine.search(fen, { movetime: 350, elo })).bestmove, feel: 'normal' }
   }
 
-  if (Math.random() < randomMoveChance(elo)) {
+  if (Math.random() < strength.random) {
     return { move: legal[Math.floor(Math.random() * legal.length)].lan, feel: 'quick' }
   }
 
@@ -439,7 +454,7 @@ export async function pickBotMove(
 
   const sign = chess.turn() === 'w' ? 1 : -1
   const taste = PLAY[bot.id] ?? {}
-  const noise = moveNoise(elo)
+  const noise = strength.noise
   const scores = lines.map((l) => l.score * sign).sort((a, b) => b - a)
   const candidates = lines.map((l) => {
     const m = legal.find((x) => x.lan === l.pv[0])
@@ -449,5 +464,5 @@ export async function pickBotMove(
   })
   // One move standing far above the rest is easy to find; several close ones take thought.
   const gap = scores[0] - (scores[1] ?? scores[0])
-  return { move: chooseMove(candidates, elo), feel: gap > 200 ? 'quick' : gap < 40 ? 'long' : 'normal' }
+  return { move: chooseMove(candidates, noise), feel: gap > 200 ? 'quick' : gap < 40 ? 'long' : 'normal' }
 }
