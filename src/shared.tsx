@@ -52,9 +52,18 @@ type MoveListProps = {
 
 export function MoveList({ moves, ply, onSelect, reviewed }: MoveListProps) {
   const active = useRef<HTMLButtonElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  // Keep the current move visible by scrolling the list itself. scrollIntoView
+  // would also scroll the surrounding panel and make the controls above jump.
   useEffect(() => {
-    active.current?.scrollIntoView({ block: 'nearest' })
-  }, [ply])
+    const el = active.current
+    const box = list.current
+    if (!el || !box) return
+    const top = el.offsetTop
+    const bottom = top + el.offsetHeight
+    if (top < box.scrollTop) box.scrollTop = top
+    else if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight
+  }, [ply, moves.length])
 
   const rows: number[] = []
   for (let i = 0; i < moves.length; i += 2) rows.push(i)
@@ -83,7 +92,7 @@ export function MoveList({ moves, ply, onSelect, reviewed }: MoveListProps) {
 
   if (moves.length === 0) return <div className="moves empty">No moves yet.</div>
   return (
-    <div className="moves">
+    <div className="moves" ref={list}>
       {rows.map((i) => (
         <div className="move-row" key={i}>
           <span className="move-no">{i / 2 + 1}.</span>

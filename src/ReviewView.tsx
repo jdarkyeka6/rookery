@@ -123,6 +123,13 @@ export function ReviewView({ game, onBack }: { game: GameRecord; onBack: () => v
           </>
         )}
 
+        <div className="controls">
+          <button className="btn" onClick={() => setPly(0)} aria-label="First move">⏮</button>
+          <button className="btn" onClick={() => setPly((p) => Math.max(0, p - 1))} aria-label="Previous move">◀</button>
+          <button className="btn" onClick={() => setPly((p) => Math.min(moves.length, p + 1))} aria-label="Next move">▶</button>
+          <button className="btn" onClick={() => setPly(moves.length)} aria-label="Last move">⏭</button>
+        </div>
+
         <div className="comment" style={{ borderColor: meta?.color ?? 'var(--line)' }}>
           {reviewed && meta ? (
             <>
@@ -141,12 +148,6 @@ export function ReviewView({ game, onBack }: { game: GameRecord; onBack: () => v
           )}
         </div>
 
-        <div className="controls">
-          <button className="btn" onClick={() => setPly(0)} aria-label="First move">⏮</button>
-          <button className="btn" onClick={() => setPly((p) => Math.max(0, p - 1))} aria-label="Previous move">◀</button>
-          <button className="btn" onClick={() => setPly((p) => Math.min(moves.length, p + 1))} aria-label="Next move">▶</button>
-          <button className="btn" onClick={() => setPly(moves.length)} aria-label="Last move">⏭</button>
-        </div>
         <MoveList moves={moves} ply={ply} onSelect={setPly} reviewed={review?.moves} />
 
         <div className="controls">

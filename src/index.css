@@ -109,7 +109,7 @@ textarea { width: 100%; background: var(--bg); border: 1px solid var(--line); bo
 }
 
 .stage .panel { max-height: calc(100vh - 106px); overflow-y: auto; }
-.moves { flex: 1 0 132px; overflow-y: auto; background: var(--bg); border-radius: 8px; padding: 6px; font-variant-numeric: tabular-nums; }
+.moves { position: relative; flex: 1 0 132px; overflow-y: auto; background: var(--bg); border-radius: 8px; padding: 6px; font-variant-numeric: tabular-nums; }
 .moves.empty { display: grid; place-items: center; color: var(--muted); }
 .move-row { display: grid; grid-template-columns: 34px 1fr 1fr; align-items: center; }
 .move-no { color: var(--muted); font-size: 13px; padding-left: 4px; }
@@ -127,6 +127,7 @@ textarea { width: 100%; background: var(--bg); border: 1px solid var(--line); bo
 .evalbar.flip { justify-content: flex-start; }
 .evalbar-white { background: #ebe4d2; transition: height 0.35s ease; }
 .evalbar-label { position: absolute; left: 0; right: 0; bottom: 4px; text-align: center; font-size: 10px; font-weight: 700; color: #7b8290; mix-blend-mode: difference; }
+.progress { height: 44px; flex: none; }
 .progress-label { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
 .progress-track { height: 6px; background: var(--bg); border-radius: 3px; overflow: hidden; }
 .progress-track div { height: 100%; background: var(--accent); transition: width 0.2s; }
@@ -146,7 +147,7 @@ textarea { width: 100%; background: var(--bg); border: 1px solid var(--line); bo
   border-radius: 50%; font-size: 11px; font-weight: 800; color: #fff;
 }
 .graph { width: 100%; height: 70px; background: #33373f; border-radius: 6px; cursor: pointer; flex: none; }
-.comment { border-left: 3px solid var(--line); background: var(--bg); border-radius: 6px; padding: 10px 12px; }
+.comment { border-left: 3px solid var(--line); background: var(--bg); border-radius: 6px; padding: 10px 12px; height: 132px; overflow-y: auto; flex: none; }
 .comment p { margin: 4px 0 0; }
 .comment-title { display: flex; align-items: center; gap: 8px; font-weight: 700; }
 .line { font-size: 13px; }
